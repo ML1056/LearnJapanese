@@ -1,2 +1,2 @@
 # LearnJapanese
-Web page to learn japanese world and kanji
+Web page to learn japanese word and kanji
