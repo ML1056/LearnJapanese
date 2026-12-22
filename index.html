@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JishoGeme">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>JishoGeme</title>
+<style>
+:root{--bg:#eef1f6;--fg:#14213d;--card:#fff;--line:#c5cddc;--ai:#264a8a;--ok:#23804f;--ko:#c23a2b;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101624;--fg:#e8ecf5;--card:#1a2234;--line:#34405c;--ai:#4a6fc0;--ok:#4cc486;--ko:#ff7a66}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px -apple-system,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:12px}
+button,input{font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:14px;width:100%;touch-action:manipulation}
+input{font-size:22px;text-align:center}
+[lang=ja]{font-family:"Hiragino Mincho ProN","Hiragino Sans",serif}
+button[lang=ja]{font-size:24px}
+h1{text-align:center;font-size:40px;margin:16px 0}
+.big{font-size:52px;text-align:center;min-height:170px;display:grid;place-content:center;padding:12px;overflow-wrap:anywhere;border:2px solid var(--line);
+ background:linear-gradient(90deg,transparent calc(50% - 1px),var(--line) 50%,transparent calc(50% + 1px)),linear-gradient(transparent calc(50% - 1px),var(--line) 50%,transparent calc(50% + 1px)),var(--card)}
+.sub{text-align:center;margin:0}
+.primary{background:var(--ai);border-color:var(--ai);color:#fff}
+.ok{border-color:var(--ok);box-shadow:inset 0 0 0 3px var(--ok)}
+.ko{border-color:var(--ko);box-shadow:inset 0 0 0 3px var(--ko)}
+</style>
+<main id="app">Chargement…</main>
+<script>
+const app=document.getElementById('app');
+const MODES=['Japonais → Français','Français → Japonais','Français → écriture japonaise','Japonais → écriture française','Kana → kanji → sens'];
+const data={};let set='voc',mode,q,score,total;
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/’/g,"'").replace(/\s+/g,' ').trim();
+function add(tag,text='',cls='',ja=false){const e=document.createElement(tag);e.textContent=text;e.className=cls;if(ja)e.lang='ja';app.append(e);return e}
+const list=()=>mode==5?data.kanji.filter(x=>x.lecture):data[set];
+const good=(from,to)=>list().filter(x=>x[from]===q[from]).map(x=>x[to]);
+
+function menu(){
+  app.innerHTML='';score=total=0;
+  add('h1','辞書ゲーム','',true);
+  add('button','Liste : '+(set=='voc'?'vocabulaire':'kanji niveau 1')+' (changer)').onclick=()=>{set=set=='voc'?'kanji':'voc';menu()};
+  MODES.forEach((m,i)=>add('button',`Mode ${i+1} : ${m}`,'primary').onclick=()=>{mode=i+1;next()});
+}
+function screen(text,ja){
+  app.innerHTML='';
+  add('button',`Menu (score ${score}/${total})`).onclick=menu;
+  add('div',text,'big',ja);
+}
+function next(){
+  const l=list(),prev=q;
+  do q=l[Math.random()*l.length|0];while(q===prev&&l.length>1);
+  if(mode==1){screen(q.ja,true);add('p',q.lecture,'sub');choices('ja','fr')}
+  if(mode==2){screen(q.fr);choices('fr','ja')}
+  if(mode==3){screen(q.fr);write('fr','ja')}
+  if(mode==4){screen(q.ja,true);write('ja','fr')}
+  if(mode==5){screen(q.lecture,true);add('p','Quel kanji ?','sub');choices('lecture','ja',meaning)}
+}
+function meaning(){screen(q.ja,true);add('p','Que veut-il dire ?','sub');choices('ja','fr')}
+function choices(from,to,then){
+  const ok=good(from,to);
+  const wrong=mix([...new Set(list().map(x=>x[to]))].filter(v=>!ok.includes(v))).slice(0,3);
+  const opts=mix([q[to],...wrong]);
+  const btns=opts.map(v=>add('button',v,'',to=='ja'));
+  btns.forEach((b,i)=>b.onclick=()=>{
+    btns.forEach((x,j)=>{x.onclick=null;if(ok.includes(opts[j]))x.classList.add('ok')});
+    const right=ok.includes(opts[i]);
+    if(!right)b.classList.add('ko');
+    done(right,q[to],then);
+  });
+}
+function write(from,to){
+  const ok=good(from,to),i=add('input','','',to=='ja');
+  i.placeholder=to=='ja'?'écris en japonais':'écris en français';
+  i.autocomplete='off';i.autocapitalize='off';i.setAttribute('autocorrect','off');
+  const v=add('button','Valider','primary');
+  const check=()=>{
+    if(i.readOnly||!i.value.trim())return;
+    i.readOnly=true;v.remove();
+    const right=ok.some(g=>norm(g)===norm(i.value));
+    i.className=right?'ok':'ko';
+    done(right,ok.join(' / '));
+  };
+  v.onclick=check;
+  i.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)check()};
+  i.focus();
+}
+function done(right,answer,then){
+  add('p',right?'Bonne réponse ✅':'❌ Réponse : '+answer,'sub');
+  const more=right&&then; // mode 5 : second choix seulement si le premier est bon
+  if(!more){total++;score+=right;app.firstChild.textContent=`Menu (score ${score}/${total})`}
+  add('button','Suivant','primary').onclick=more?then:next;
+}
+const load=f=>fetch(f).then(r=>{if(!r.ok)throw Error(f+' introuvable');return r.json()});
+Promise.all([load('Jisho.json'),load('Kanji_Lv1.json')]).then(([a,b])=>{
+  data.voc=a.map(e=>({fr:e.word,ja:e.full_japanese,lecture:e.word_japanese})).filter(x=>x.fr&&x.ja);
+  data.kanji=b.map(e=>({fr:e.signification,ja:e.kanji||e.full_japanese,lecture:e.Kata_Hira})).filter(x=>x.fr&&x.ja);
+  menu();
+}).catch(e=>app.textContent='Erreur de chargement : '+e.message);
+navigator.serviceWorker?.register('sw.js');
+</script>
